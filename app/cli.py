@@ -7,10 +7,13 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 from pathlib import Path
 
+from app import __version__
 from app.engine import analyze
+from app.llm import DEFAULT_OPENAI_MODEL, enrich
 from app.models import SourceKind
 from app.parsers import parse_input
 from app.report import render_pdf
@@ -18,6 +21,7 @@ from app.report import render_pdf
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="threat-model", description=__doc__.splitlines()[0])
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     a = sub.add_parser("analyze", help="build a threat model from a diagram or IaC file")
     a.add_argument("file", type=Path)
@@ -25,11 +29,23 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--title", default="Infrastructure Threat Model")
     a.add_argument("--json", type=Path, help="write the threat model as JSON")
     a.add_argument("--pdf", type=Path, help="write the executive PDF report")
+    a.add_argument(
+        "--ai-enrichment",
+        action="store_true",
+        help="enable optional OpenAI executive enrichment (requires OPENAI_API_KEY; falls back to deterministic output)",
+    )
+    a.add_argument(
+        "--model",
+        default=None,
+        help=f"OpenAI model for --ai-enrichment (default: OPENAI_MODEL or {DEFAULT_OPENAI_MODEL})",
+    )
     args = parser.parse_args(argv)
 
     data = args.file.read_bytes()
     kind = SourceKind(args.kind) if args.kind else None
     model = analyze(parse_input(args.file.name, data, kind), args.title)
+    if args.ai_enrichment:
+        model = asyncio.run(enrich(model, model_name=args.model))
 
     if args.json:
         args.json.write_text(model.model_dump_json(indent=2))

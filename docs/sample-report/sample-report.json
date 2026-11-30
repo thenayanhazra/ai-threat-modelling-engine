@@ -1,0 +1,540 @@
+{
+  "title": "Payments Platform",
+  "summary": "Parsed 8 components and 6 relationships; produced 11 candidate threats and 4 plausible paths. 0 parser warnings require review.",
+  "architecture": {
+    "components": [
+      {
+        "id": "payments.ingress.public-gateway",
+        "name": "Ingress/public-gateway",
+        "kind": "Ingress",
+        "internet_exposed": true,
+        "privileged": false,
+        "stores_data": false,
+        "logging_enabled": null,
+        "confidence": "high",
+        "metadata": {
+          "namespace": "payments",
+          "labels": {},
+          "selector": {},
+          "service_account": "default",
+          "host_network": false
+        }
+      },
+      {
+        "id": "payments.service.checkout-api",
+        "name": "Service/checkout-api",
+        "kind": "Service",
+        "internet_exposed": false,
+        "privileged": false,
+        "stores_data": false,
+        "logging_enabled": null,
+        "confidence": "high",
+        "metadata": {
+          "namespace": "payments",
+          "labels": {},
+          "selector": {
+            "app": "checkout-api"
+          },
+          "service_account": "default",
+          "host_network": false
+        }
+      },
+      {
+        "id": "payments.deployment.checkout-api",
+        "name": "Deployment/checkout-api",
+        "kind": "Deployment",
+        "internet_exposed": false,
+        "privileged": false,
+        "stores_data": false,
+        "logging_enabled": null,
+        "confidence": "high",
+        "metadata": {
+          "namespace": "payments",
+          "labels": {
+            "app": "checkout-api"
+          },
+          "selector": {
+            "app": "checkout-api"
+          },
+          "service_account": "default",
+          "host_network": false
+        }
+      },
+      {
+        "id": "payments.service.admin-console",
+        "name": "Service/admin-console",
+        "kind": "Service",
+        "internet_exposed": true,
+        "privileged": false,
+        "stores_data": false,
+        "logging_enabled": null,
+        "confidence": "high",
+        "metadata": {
+          "namespace": "payments",
+          "labels": {},
+          "selector": {
+            "app": "admin-console"
+          },
+          "service_account": "default",
+          "host_network": false
+        }
+      },
+      {
+        "id": "payments.deployment.admin-console",
+        "name": "Deployment/admin-console",
+        "kind": "Deployment",
+        "internet_exposed": false,
+        "privileged": true,
+        "stores_data": false,
+        "logging_enabled": null,
+        "confidence": "high",
+        "metadata": {
+          "namespace": "payments",
+          "labels": {
+            "app": "admin-console"
+          },
+          "selector": {
+            "app": "admin-console"
+          },
+          "service_account": "default",
+          "host_network": false
+        }
+      },
+      {
+        "id": "payments.secret.card-processor-keys",
+        "name": "Secret/card-processor-keys",
+        "kind": "Secret",
+        "internet_exposed": false,
+        "privileged": false,
+        "stores_data": true,
+        "logging_enabled": null,
+        "confidence": "high",
+        "metadata": {
+          "namespace": "payments",
+          "labels": {},
+          "selector": {},
+          "service_account": "default",
+          "host_network": false
+        }
+      },
+      {
+        "id": "payments.secret.ledger-db-credentials",
+        "name": "Secret/ledger-db-credentials",
+        "kind": "Secret",
+        "internet_exposed": false,
+        "privileged": false,
+        "stores_data": true,
+        "logging_enabled": null,
+        "confidence": "high",
+        "metadata": {
+          "namespace": "payments",
+          "labels": {},
+          "selector": {},
+          "service_account": "default",
+          "host_network": false
+        }
+      },
+      {
+        "id": "payments.persistentvolumeclaim.ledger-data",
+        "name": "PersistentVolumeClaim/ledger-data",
+        "kind": "PersistentVolumeClaim",
+        "internet_exposed": false,
+        "privileged": false,
+        "stores_data": true,
+        "logging_enabled": null,
+        "confidence": "high",
+        "metadata": {
+          "namespace": "payments",
+          "labels": {},
+          "selector": {},
+          "service_account": "default",
+          "host_network": false
+        }
+      }
+    ],
+    "flows": [
+      {
+        "source": "payments.ingress.public-gateway",
+        "target": "payments.service.checkout-api",
+        "label": "routes",
+        "encrypted": null
+      },
+      {
+        "source": "payments.service.checkout-api",
+        "target": "payments.deployment.checkout-api",
+        "label": "selects",
+        "encrypted": null
+      },
+      {
+        "source": "payments.deployment.checkout-api",
+        "target": "payments.secret.card-processor-keys",
+        "label": "reads",
+        "encrypted": null
+      },
+      {
+        "source": "payments.service.admin-console",
+        "target": "payments.deployment.admin-console",
+        "label": "selects",
+        "encrypted": null
+      },
+      {
+        "source": "payments.deployment.admin-console",
+        "target": "payments.persistentvolumeclaim.ledger-data",
+        "label": "mounts",
+        "encrypted": null
+      },
+      {
+        "source": "payments.deployment.admin-console",
+        "target": "payments.secret.ledger-db-credentials",
+        "label": "reads",
+        "encrypted": null
+      }
+    ],
+    "assumptions": [
+      "NetworkPolicy, service mesh, cloud IAM, and runtime reachability require additional evidence."
+    ],
+    "warnings": [],
+    "coverage": {
+      "parser": "kubernetes-safe-yaml",
+      "parsed_objects": 8,
+      "input_objects": 8,
+      "coverage_percent": 100.0
+    }
+  },
+  "findings": [
+    {
+      "id": "TM-005",
+      "stride": "Elevation of Privilege",
+      "title": "Privileged execution increases escape impact",
+      "description": "Compromise may inherit root-equivalent, host, socket, or added-capability privileges.",
+      "component": "Deployment/admin-console",
+      "severity": "Critical",
+      "likelihood": "Possible",
+      "evidence": [
+        "Privileged execution signal detected for 'Deployment/admin-console'",
+        "{'namespace': 'payments', 'labels': {'app': 'admin-console'}, 'selector': {'app': 'admin-console'}, 'service_account': 'default', 'host_network': False}"
+      ],
+      "mitre_attack": [
+        "T1068 Exploitation for Privilege Escalation",
+        "T1611 Escape to Host"
+      ],
+      "recommendations": [
+        "Remove privileged mode, host access, and unnecessary capabilities",
+        "Run as non-root with a read-only filesystem",
+        "Apply seccomp/AppArmor and admission policy"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-001",
+      "stride": "Spoofing",
+      "title": "Externally reachable identity boundary",
+      "description": "An externally reachable component may be targeted through authentication abuse or public-facing exploitation.",
+      "component": "Ingress/public-gateway",
+      "severity": "High",
+      "likelihood": "Likely",
+      "evidence": [
+        "Parser marked Ingress 'Ingress/public-gateway' externally exposed"
+      ],
+      "mitre_attack": [
+        "T1078 Valid Accounts",
+        "T1190 Exploit Public-Facing Application"
+      ],
+      "recommendations": [
+        "Verify the effective route and authentication boundary",
+        "Use workload identity and short-lived credentials",
+        "Rate-limit and monitor authentication failures"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-002",
+      "stride": "Denial of Service",
+      "title": "Public service resource exhaustion",
+      "description": "Untrusted traffic may exhaust application or platform capacity.",
+      "component": "Ingress/public-gateway",
+      "severity": "High",
+      "likelihood": "Likely",
+      "evidence": [
+        "Public exposure detected on 'Ingress/public-gateway'"
+      ],
+      "mitre_attack": [
+        "T1499 Endpoint Denial of Service"
+      ],
+      "recommendations": [
+        "Apply edge rate limiting and request bounds",
+        "Define autoscaling ceilings and load shedding",
+        "Exercise availability runbooks"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-003",
+      "stride": "Spoofing",
+      "title": "Externally reachable identity boundary",
+      "description": "An externally reachable component may be targeted through authentication abuse or public-facing exploitation.",
+      "component": "Service/admin-console",
+      "severity": "High",
+      "likelihood": "Likely",
+      "evidence": [
+        "Parser marked Service 'Service/admin-console' externally exposed"
+      ],
+      "mitre_attack": [
+        "T1078 Valid Accounts",
+        "T1190 Exploit Public-Facing Application"
+      ],
+      "recommendations": [
+        "Verify the effective route and authentication boundary",
+        "Use workload identity and short-lived credentials",
+        "Rate-limit and monitor authentication failures"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-004",
+      "stride": "Denial of Service",
+      "title": "Public service resource exhaustion",
+      "description": "Untrusted traffic may exhaust application or platform capacity.",
+      "component": "Service/admin-console",
+      "severity": "High",
+      "likelihood": "Likely",
+      "evidence": [
+        "Public exposure detected on 'Service/admin-console'"
+      ],
+      "mitre_attack": [
+        "T1499 Endpoint Denial of Service"
+      ],
+      "recommendations": [
+        "Apply edge rate limiting and request bounds",
+        "Define autoscaling ceilings and load shedding",
+        "Exercise availability runbooks"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-006",
+      "stride": "Information Disclosure",
+      "title": "Data-access controls require validation",
+      "description": "Stored data may be exposed through identity, network, or encryption weaknesses.",
+      "component": "Secret/card-processor-keys",
+      "severity": "High",
+      "likelihood": "Possible",
+      "evidence": [
+        "'Secret/card-processor-keys' classified as a data-bearing asset"
+      ],
+      "mitre_attack": [
+        "T1530 Data from Cloud Storage",
+        "T1005 Data from Local System"
+      ],
+      "recommendations": [
+        "Classify data and verify least-privilege access",
+        "Verify encryption and key rotation",
+        "Enable data-plane access logs"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-007",
+      "stride": "Tampering",
+      "title": "Unauthorized data modification",
+      "description": "Compromised identities or workloads may alter stored records.",
+      "component": "Secret/card-processor-keys",
+      "severity": "High",
+      "likelihood": "Possible",
+      "evidence": [
+        "Write-capable asset 'Secret/card-processor-keys' inferred"
+      ],
+      "mitre_attack": [
+        "T1565.001 Stored Data Manipulation"
+      ],
+      "recommendations": [
+        "Separate read and write roles",
+        "Enable immutable or versioned recovery",
+        "Alert on anomalous writes"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-008",
+      "stride": "Information Disclosure",
+      "title": "Data-access controls require validation",
+      "description": "Stored data may be exposed through identity, network, or encryption weaknesses.",
+      "component": "Secret/ledger-db-credentials",
+      "severity": "High",
+      "likelihood": "Possible",
+      "evidence": [
+        "'Secret/ledger-db-credentials' classified as a data-bearing asset"
+      ],
+      "mitre_attack": [
+        "T1530 Data from Cloud Storage",
+        "T1005 Data from Local System"
+      ],
+      "recommendations": [
+        "Classify data and verify least-privilege access",
+        "Verify encryption and key rotation",
+        "Enable data-plane access logs"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-009",
+      "stride": "Tampering",
+      "title": "Unauthorized data modification",
+      "description": "Compromised identities or workloads may alter stored records.",
+      "component": "Secret/ledger-db-credentials",
+      "severity": "High",
+      "likelihood": "Possible",
+      "evidence": [
+        "Write-capable asset 'Secret/ledger-db-credentials' inferred"
+      ],
+      "mitre_attack": [
+        "T1565.001 Stored Data Manipulation"
+      ],
+      "recommendations": [
+        "Separate read and write roles",
+        "Enable immutable or versioned recovery",
+        "Alert on anomalous writes"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-010",
+      "stride": "Information Disclosure",
+      "title": "Data-access controls require validation",
+      "description": "Stored data may be exposed through identity, network, or encryption weaknesses.",
+      "component": "PersistentVolumeClaim/ledger-data",
+      "severity": "High",
+      "likelihood": "Possible",
+      "evidence": [
+        "'PersistentVolumeClaim/ledger-data' classified as a data-bearing asset"
+      ],
+      "mitre_attack": [
+        "T1530 Data from Cloud Storage",
+        "T1005 Data from Local System"
+      ],
+      "recommendations": [
+        "Classify data and verify least-privilege access",
+        "Verify encryption and key rotation",
+        "Enable data-plane access logs"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    },
+    {
+      "id": "TM-011",
+      "stride": "Tampering",
+      "title": "Unauthorized data modification",
+      "description": "Compromised identities or workloads may alter stored records.",
+      "component": "PersistentVolumeClaim/ledger-data",
+      "severity": "High",
+      "likelihood": "Possible",
+      "evidence": [
+        "Write-capable asset 'PersistentVolumeClaim/ledger-data' inferred"
+      ],
+      "mitre_attack": [
+        "T1565.001 Stored Data Manipulation"
+      ],
+      "recommendations": [
+        "Separate read and write roles",
+        "Enable immutable or versioned recovery",
+        "Alert on anomalous writes"
+      ],
+      "confidence": "high",
+      "status": "candidate"
+    }
+  ],
+  "attack_paths": [
+    {
+      "id": "AP-001",
+      "title": "External entry to Secret/card-processor-keys",
+      "steps": [
+        "Ingress/public-gateway",
+        "Service/checkout-api",
+        "Deployment/checkout-api",
+        "Secret/card-processor-keys"
+      ],
+      "severity": "High",
+      "rationale": "Declared or inferred relationships connect an external entry to a high-impact asset; reachability requires validation.",
+      "mitre_attack": [
+        "T1190 Exploit Public-Facing Application",
+        "T1021 Remote Services"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "AP-002",
+      "title": "External entry to Deployment/admin-console",
+      "steps": [
+        "Service/admin-console",
+        "Deployment/admin-console"
+      ],
+      "severity": "Critical",
+      "rationale": "Declared or inferred relationships connect an external entry to a high-impact asset; reachability requires validation.",
+      "mitre_attack": [
+        "T1190 Exploit Public-Facing Application",
+        "T1021 Remote Services"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "AP-003",
+      "title": "External entry to PersistentVolumeClaim/ledger-data",
+      "steps": [
+        "Service/admin-console",
+        "Deployment/admin-console",
+        "PersistentVolumeClaim/ledger-data"
+      ],
+      "severity": "High",
+      "rationale": "Declared or inferred relationships connect an external entry to a high-impact asset; reachability requires validation.",
+      "mitre_attack": [
+        "T1190 Exploit Public-Facing Application",
+        "T1021 Remote Services"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "AP-004",
+      "title": "External entry to Secret/ledger-db-credentials",
+      "steps": [
+        "Service/admin-console",
+        "Deployment/admin-console",
+        "Secret/ledger-db-credentials"
+      ],
+      "severity": "High",
+      "rationale": "Declared or inferred relationships connect an external entry to a high-impact asset; reachability requires validation.",
+      "mitre_attack": [
+        "T1190 Exploit Public-Facing Application",
+        "T1021 Remote Services"
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "recommendations": [
+    "Remove privileged mode, host access, and unnecessary capabilities",
+    "Run as non-root with a read-only filesystem",
+    "Apply seccomp/AppArmor and admission policy",
+    "Verify the effective route and authentication boundary",
+    "Use workload identity and short-lived credentials",
+    "Rate-limit and monitor authentication failures",
+    "Apply edge rate limiting and request bounds",
+    "Define autoscaling ceilings and load shedding",
+    "Exercise availability runbooks",
+    "Classify data and verify least-privilege access",
+    "Verify encryption and key rotation",
+    "Enable data-plane access logs"
+  ],
+  "methodology": "Ruleset 2026.07 uses evidence-tagged STRIDE candidates and context-specific Enterprise ATT&CK v18 mappings. Severity is preliminary; confidence reflects source certainty.",
+  "disclaimer": "Decision support only. Candidate findings, inferred relationships, assumptions, and effective controls require human validation before risk acceptance.",
+  "ruleset_version": "2026.07",
+  "attack_version": "Enterprise ATT&CK v18",
+  "ai_enriched": false
+}
