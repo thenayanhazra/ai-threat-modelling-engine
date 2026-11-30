@@ -1,2 +1,0 @@
-"""AI Threat Modelling Engine."""
-
