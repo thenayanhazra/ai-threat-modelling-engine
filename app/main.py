@@ -8,13 +8,14 @@ from defusedxml.common import DefusedXmlException
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
+from . import __version__
 from .engine import analyze
 from .llm import enrich
 from .models import SourceKind, ThreatModel
 from .parsers import parse_input
 from .report import render_pdf
 
-app = FastAPI(title="AI Threat Modelling Engine", version="0.1.0", description="STRIDE and attack-path analysis from diagrams and infrastructure-as-code")
+app = FastAPI(title="AI Threat Modelling Engine", version=__version__, description="STRIDE and attack-path analysis from diagrams and infrastructure-as-code")
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))
 

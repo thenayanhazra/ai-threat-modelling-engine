@@ -1,9 +1,12 @@
 # AI Threat Modelling Engine
 
 [![CI](https://github.com/thenayanhazra/ai-threat-modelling-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/thenayanhazra/ai-threat-modelling-engine/actions/workflows/ci.yml)
+[![Live Sample Report](https://img.shields.io/badge/Sample_Report-Live_Demo-172554)](https://thenayanhazra.github.io/ai-threat-modelling-engine/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Turns an architecture diagram or infrastructure code into a threat model that a board can read and an engineer can act on.**
+
+> **Live sample report:** [View the hosted executive report](https://thenayanhazra.github.io/ai-threat-modelling-engine/) ([PDF](https://thenayanhazra.github.io/ai-threat-modelling-engine/sample-report.pdf) · [JSON](https://thenayanhazra.github.io/ai-threat-modelling-engine/sample-report.json)) — 11 findings and 4 attack paths generated from the sample payments platform without cloning.
 
 Give it a Mermaid or draw.io diagram, Terraform, Kubernetes manifests or a Docker Compose file. It returns STRIDE findings tied to evidence in your own files, attack paths from the internet to your sensitive assets, MITRE ATT&CK mappings, and an executive PDF.
 
@@ -19,7 +22,7 @@ A scan of [a sample payments platform](examples/payments-platform.yaml) with two
 
 <img src="docs/img/sample-report.png" alt="Executive threat report showing severity counts, priority actions, a critical privilege finding and four attack paths" width="720">
 
-[Full sample report (PDF)](docs/sample-report.pdf): 11 findings and 4 attack paths, generated in under a second.
+[Live sample report (HTML)](https://thenayanhazra.github.io/ai-threat-modelling-engine/) · [Full sample report (PDF)](docs/sample-report.pdf) · [JSON](docs/sample-report/sample-report.json): 11 findings and 4 attack paths, generated in under a second.
 
 > **Part of a kit.** This tool is one of four that [AI Security Assessment](https://github.com/thenayanhazra/ai-security-assessment) runs together against an AI agent platform, combining their findings into one executive report.
 
@@ -33,7 +36,7 @@ A scan of [a sample payments platform](examples/payments-platform.yaml) with two
 - Deterministic findings tied to supplied evidence
 - Graph-based paths from public entry points to data stores or privileged workloads
 - JSON API and board-ready PDF output
-- Optional OpenAI executive enrichment constrained to deterministic evidence and existing finding IDs
+- Optional OpenAI executive enrichment (`gpt-4.1-mini` by default) constrained to deterministic evidence and existing finding IDs
 - Parser coverage, unsupported-construct warnings, assumptions, and confidence per finding
 - Kubernetes Ingress/Service/workload, Secret, and persistent-volume relationship resolution
 - Bounded uploads and graph traversal, structured error handling, and AI failure fallback
@@ -71,6 +74,23 @@ pip install git+https://github.com/thenayanhazra/ai-threat-modelling-engine
 threat-model analyze examples/payments-platform.yaml --kind kubernetes \
   --title "Payments Platform" --json model.json --pdf model.pdf
 ```
+
+The CLI runs deterministically with no API key by default. To enable optional OpenAI executive enrichment, set `OPENAI_API_KEY` and pass `--ai-enrichment` (defaults to `OPENAI_MODEL=gpt-4.1-mini`, overridable with `--model`):
+
+```bash
+export OPENAI_API_KEY=sk-...
+threat-model analyze examples/payments-platform.yaml --kind kubernetes \
+  --title "Payments Platform" --ai-enrichment --model gpt-4.1-mini --pdf model.pdf
+```
+
+### Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPENAI_API_KEY` | *(unset)* | Optional API key for executive enrichment; deterministic output is used when unset |
+| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI model used when AI enrichment is enabled |
+| `ENABLE_LLM` | `true` | Set to `false` to disable AI enrichment globally |
+| `MAX_UPLOAD_BYTES` | `5242880` | Maximum API upload size in bytes (5 MiB) |
 
 ## Development
 
@@ -112,4 +132,4 @@ Terraform uses an HCL AST, but effective values from variables, provider default
 
 ## License
 
-Apache-2.0
+MIT — see [LICENSE](LICENSE).

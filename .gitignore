@@ -4,6 +4,8 @@ __pycache__/
 .venv/
 *.pyc
 *.pdf
+!docs/sample-report.pdf
+!docs/sample-report/*.pdf
 .env
 
 *.egg-info/
