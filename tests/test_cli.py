@@ -34,3 +34,21 @@ def test_cli_ai_enrichment_without_key_falls_back_deterministically(tmp_path: Pa
     model = json.loads(out_json.read_text())
     assert model["ai_enriched"] is False
     assert model["findings"]
+
+
+def test_cli_creates_missing_parent_directories(tmp_path: Path) -> None:
+    out_json = tmp_path / "raw" / "nested" / "threat-model.json"
+    out_pdf = tmp_path / "reports" / "nested" / "threat-model.pdf"
+    rc = main([
+        "analyze",
+        str(EXAMPLE),
+        "--kind",
+        "kubernetes",
+        "--json",
+        str(out_json),
+        "--pdf",
+        str(out_pdf),
+    ])
+    assert rc == 0
+    assert out_json.exists()
+    assert out_pdf.exists() and out_pdf.read_bytes().startswith(b"%PDF")

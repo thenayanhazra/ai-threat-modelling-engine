@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import os
+import xml.etree.ElementTree as ET
 
 import yaml
 from defusedxml.common import DefusedXmlException
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from lark.exceptions import LarkError
 
 from . import __version__
 from .engine import analyze
@@ -18,6 +20,7 @@ from .report import render_pdf
 app = FastAPI(title="AI Threat Modelling Engine", version=__version__, description="STRIDE and attack-path analysis from diagrams and infrastructure-as-code")
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))
+PARSE_ERRORS = (ValueError, UnicodeError, json.JSONDecodeError, yaml.YAMLError, DefusedXmlException, ET.ParseError, LarkError)
 
 
 async def bounded_read(file: UploadFile) -> bytes:
@@ -36,7 +39,7 @@ async def create_model(file: UploadFile = File(...), kind: SourceKind | None = F
     try:
         model = analyze(parse_input(file.filename or "input", await bounded_read(file), kind, MAX_UPLOAD_BYTES), title)
         return await enrich(model) if ai_enrichment else model
-    except (ValueError, UnicodeError, json.JSONDecodeError, yaml.YAMLError, DefusedXmlException) as exc:
+    except PARSE_ERRORS as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
@@ -47,5 +50,5 @@ async def create_report(file: UploadFile = File(...), kind: SourceKind | None = 
         if ai_enrichment:
             model = await enrich(model)
         return Response(render_pdf(model), media_type="application/pdf", headers={"Content-Disposition": 'attachment; filename="threat-model.pdf"'})
-    except (ValueError, UnicodeError, yaml.YAMLError, DefusedXmlException) as exc:
+    except PARSE_ERRORS as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
