@@ -48,8 +48,10 @@ def main(argv: list[str] | None = None) -> int:
         model = asyncio.run(enrich(model, model_name=args.model))
 
     if args.json:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(model.model_dump_json(indent=2))
     if args.pdf:
+        args.pdf.parent.mkdir(parents=True, exist_ok=True)
         args.pdf.write_bytes(render_pdf(model))
     if not args.json and not args.pdf:
         sys.stdout.write(model.model_dump_json(indent=2) + "\n")

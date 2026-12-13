@@ -22,7 +22,7 @@ A scan of [a sample payments platform](examples/payments-platform.yaml) with two
 
 <img src="docs/img/sample-report.png" alt="Executive threat report showing severity counts, priority actions, a critical privilege finding and four attack paths" width="720">
 
-[Live sample report (HTML)](https://thenayanhazra.github.io/ai-threat-modelling-engine/) · [Full sample report (PDF)](docs/sample-report.pdf) · [JSON](docs/sample-report/sample-report.json): 11 findings and 4 attack paths, generated in under a second.
+[Live sample report (HTML)](https://thenayanhazra.github.io/ai-threat-modelling-engine/) · [Full sample report (PDF)](docs/sample-report/sample-report.pdf) · [JSON](docs/sample-report/sample-report.json): 11 findings and 4 attack paths, generated in under a second.
 
 > **Part of a kit.** This tool is one of four that [AI Security Assessment](https://github.com/thenayanhazra/ai-security-assessment) runs together against an AI agent platform, combining their findings into one executive report.
 

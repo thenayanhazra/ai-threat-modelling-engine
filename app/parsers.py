@@ -31,6 +31,24 @@ def _finish(arch: Architecture, parser: str, parsed: int, total: int) -> Archite
     return arch
 
 
+_EXPOSED_NODE_RE = re.compile(
+    r"\b(internet|public|external|user|client|browser|ingress|gateway|edge|cdn|waf)\b",
+    re.IGNORECASE,
+)
+_EXTERNAL_ORIGIN_RE = re.compile(
+    r"\b(internet|external|user|client|browser)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_exposed_node(node_id: str, label: str) -> bool:
+    return bool(_EXPOSED_NODE_RE.search(node_id) or _EXPOSED_NODE_RE.search(label))
+
+
+def _is_external_origin(node_id: str, label: str) -> bool:
+    return bool(_EXTERNAL_ORIGIN_RE.search(node_id) or _EXTERNAL_ORIGIN_RE.search(label))
+
+
 def parse_mermaid(text: str) -> Architecture:
     arch, nodes = Architecture(), {}
     edge = re.compile(r'^\s*([\w.-]+)(?:\[+"?([^\]"]+)"?\]+|\(+"?([^\)"]+)"?\)+)?\s*(-->|---|-.->|==>)(?:\|([^|]+)\|)?\s*([\w.-]+)(?:\[+"?([^\]"]+)"?\]+|\(+"?([^\)"]+)"?\)+)?')
@@ -41,11 +59,26 @@ def parse_mermaid(text: str) -> Architecture:
             arch.warnings.append(f"Unsupported Mermaid statement: {line.strip()[:120]}")
             continue
         src, sl1, sl2, arrow, label, dst, dl1, dl2 = m.groups()
-        nodes[src], nodes[dst] = (sl1 or sl2 or src).strip("()"), (dl1 or dl2 or dst).strip("()")
+        src_label = (sl1 or sl2 or "").strip("()")
+        dst_label = (dl1 or dl2 or "").strip("()")
+        if src_label or src not in nodes:
+            nodes[src] = src_label or src
+        if dst_label or dst not in nodes:
+            nodes[dst] = dst_label or dst
         arch.flows.append(DataFlow(source=_id(src), target=_id(dst), label=(label or "connects").strip()))
         if arrow == "---":
             arch.flows.append(DataFlow(source=_id(dst), target=_id(src), label=(label or "connects").strip()))
-    arch.components = [Component(id=_id(k), name=v, stores_data=_store(v)) for k, v in nodes.items()]
+    external_origins = {_id(k) for k, v in nodes.items() if _is_external_origin(k, v)}
+    directly_targeted = {f.target for f in arch.flows if f.source in external_origins}
+    arch.components = [
+        Component(
+            id=_id(k),
+            name=v,
+            internet_exposed=_is_exposed_node(k, v) or _id(k) in directly_targeted,
+            stores_data=_store(v),
+        )
+        for k, v in nodes.items()
+    ]
     return _finish(arch, "mermaid-subset", len(meaningful) - len(arch.warnings), len(meaningful))
 
 
@@ -57,7 +90,6 @@ def parse_drawio(data: bytes) -> Architecture:
         value = re.sub(r"<[^>]+>", "", cell.get("value", "")).strip()
         if cell.get("vertex") == "1" and value:
             names[cid] = value
-            arch.components.append(Component(id=_id(cid), name=value, stores_data=_store(value)))
     for cell in cells:
         if cell.get("edge") == "1":
             src, dst = cell.get("source"), cell.get("target")
@@ -65,6 +97,17 @@ def parse_drawio(data: bytes) -> Architecture:
                 arch.flows.append(DataFlow(source=_id(src or ""), target=_id(dst or ""), label=re.sub(r"<[^>]+>", "", cell.get("value") or "connects")))
             else:
                 arch.warnings.append(f"Ignored unconnected draw.io edge {cell.get('id', 'unknown')}")
+    external_origins = {_id(cid) for cid, val in names.items() if _is_external_origin(cid, val)}
+    directly_targeted = {f.target for f in arch.flows if f.source in external_origins}
+    arch.components = [
+        Component(
+            id=_id(cid),
+            name=value,
+            internet_exposed=_is_exposed_node(cid, value) or _id(cid) in directly_targeted,
+            stores_data=_store(value),
+        )
+        for cid, value in names.items()
+    ]
     return _finish(arch, "drawio-xml", len(arch.components) + len(arch.flows), len(cells))
 
 
@@ -76,16 +119,22 @@ def _port_public(port: Any) -> bool:
 def parse_compose(root: dict[str, Any]) -> Architecture:
     arch = Architecture()
     services = root.get("services") or {}
-    for name, spec in services.items():
+    for name, raw_spec in services.items():
+        spec = raw_spec if isinstance(raw_spec, dict) else {}
         ports, volumes = spec.get("ports") or [], spec.get("volumes") or []
         caps = spec.get("cap_add") or []
         dangerous_mount = any("/var/run/docker.sock" in str(v) or str(v).startswith("/") for v in volumes)
         privileged = bool(spec.get("privileged") or spec.get("user") in {"0", 0, "root"} or caps or dangerous_mount)
+        logging_cfg = spec.get("logging")
+        logging_enabled: bool | None = None
+        if isinstance(logging_cfg, dict) and str(logging_cfg.get("driver") or "").strip().lower() == "none":
+            logging_enabled = False
         metadata = {"image": spec.get("image", ""), "ports": ports, "networks": spec.get("networks") or [],
                     "host_network": spec.get("network_mode") == "host", "dangerous_mount": dangerous_mount,
                     "capabilities_added": caps, "resource_limits": bool((spec.get("deploy") or {}).get("resources"))}
-        arch.components.append(Component(id=_id(name), name=name, kind="container", internet_exposed=any(_port_public(p) for p in ports) or metadata["host_network"], privileged=privileged, stores_data=_store(name), metadata=metadata, confidence="high"))
-    for name, spec in services.items():
+        arch.components.append(Component(id=_id(name), name=name, kind="container", internet_exposed=any(_port_public(p) for p in ports) or metadata["host_network"], privileged=privileged, stores_data=_store(name), logging_enabled=logging_enabled, metadata=metadata, confidence="high"))
+    for name, raw_spec in services.items():
+        spec = raw_spec if isinstance(raw_spec, dict) else {}
         dependencies = spec.get("depends_on") or []
         if isinstance(dependencies, dict): dependencies = list(dependencies)
         for dep in dependencies:
@@ -105,42 +154,59 @@ def _labels_match(selector: dict[str, Any], labels: dict[str, Any]) -> bool:
 def parse_kubernetes(documents: list[dict[str, Any]]) -> Architecture:
     arch, objects = Architecture(), []
     for doc in documents:
-        kind, meta, spec = doc.get("kind", "Unknown"), doc.get("metadata") or {}, doc.get("spec") or {}
-        name, ns = meta.get("name", "unnamed"), meta.get("namespace", "default")
+        kind = doc.get("kind") or "Unknown"
+        meta = doc.get("metadata") or {}
+        spec = doc.get("spec") or {}
+        name = meta.get("name") or "unnamed"
+        ns = meta.get("namespace") or "default"
         cid = _id(f"{ns}.{kind}.{name}")
-        pod = spec.get("template", {}).get("spec", {}) if kind in {"Deployment", "StatefulSet", "DaemonSet", "Job"} else spec
-        containers = pod.get("containers") or []
-        contexts = [c.get("securityContext") or {} for c in containers]
+        template = spec.get("template") or {}
+        pod = (template.get("spec") or {}) if kind in {"Deployment", "StatefulSet", "DaemonSet", "Job"} else spec
+        containers = [c for c in (pod.get("containers") or []) if isinstance(c, dict)]
+        contexts = [(c.get("securityContext") or {}) for c in containers]
         privileged = any(x.get("privileged") or x.get("runAsUser") == 0 or x.get("allowPrivilegeEscalation") is True for x in contexts) or pod.get("hostNetwork") is True
         annotations = meta.get("annotations") or {}
         exposed = kind in {"Ingress", "Gateway"} or (kind == "Service" and spec.get("type") in {"LoadBalancer", "NodePort"} and annotations.get("service.beta.kubernetes.io/aws-load-balancer-scheme") != "internal")
-        labels = (spec.get("template", {}).get("metadata", {}).get("labels") or meta.get("labels") or {})
+        template_meta = template.get("metadata") or {}
+        labels = template_meta.get("labels") or meta.get("labels") or {}
         selector = spec.get("selector") or {}
-        if isinstance(selector.get("matchLabels"), dict): selector = selector["matchLabels"]
-        metadata = {"namespace": ns, "labels": labels, "selector": selector, "service_account": pod.get("serviceAccountName", "default"), "host_network": pod.get("hostNetwork", False)}
-        arch.components.append(Component(id=cid, name=f"{kind}/{name}", kind=kind, internet_exposed=exposed, privileged=privileged, stores_data=kind in {"PersistentVolume", "PersistentVolumeClaim", "Secret"}, metadata=metadata, confidence="high"))
+        if isinstance(selector, dict) and isinstance(selector.get("matchLabels"), dict):
+            selector = selector["matchLabels"]
+        log_ann = str(annotations.get("logging") or annotations.get("logging.enabled") or "").strip().lower()
+        logging_enabled: bool | None = False if log_ann in {"false", "none", "disabled"} else None
+        metadata = {"namespace": ns, "labels": labels, "selector": selector, "service_account": pod.get("serviceAccountName") or "default", "host_network": bool(pod.get("hostNetwork", False))}
+        arch.components.append(Component(id=cid, name=f"{kind}/{name}", kind=kind, internet_exposed=exposed, privileged=privileged, stores_data=kind in {"PersistentVolume", "PersistentVolumeClaim", "Secret"}, logging_enabled=logging_enabled, metadata=metadata, confidence="high"))
         objects.append((doc, cid, ns, kind, name))
     by_kind_name = {(ns, kind, name): cid for _, cid, ns, kind, name in objects}
-    workloads = [(c, c.metadata.get("labels", {}), c.metadata.get("namespace")) for c in arch.components if c.kind in {"Deployment", "StatefulSet", "DaemonSet", "Job"}]
+    workloads = [(c, c.metadata.get("labels") or {}, c.metadata.get("namespace")) for c in arch.components if c.kind in {"Deployment", "StatefulSet", "DaemonSet", "Job"}]
     for doc, cid, ns, kind, name in objects:
         spec = doc.get("spec") or {}
         if kind == "Service":
             for workload, labels, wns in workloads:
                 if wns == ns and _labels_match(spec.get("selector") or {}, labels): arch.flows.append(DataFlow(source=cid, target=workload.id, label="selects"))
         if kind == "Ingress":
-            rules = spec.get("rules") or []
-            backends = [p.get("backend", {}).get("service", {}).get("name") for r in rules for p in (r.get("http", {}).get("paths") or [])]
-            default = spec.get("defaultBackend", {}).get("service", {}).get("name")
+            rules = [r for r in (spec.get("rules") or []) if isinstance(r, dict)]
+            backends = [
+                ((p.get("backend") or {}).get("service") or {}).get("name")
+                for r in rules
+                for p in ((r.get("http") or {}).get("paths") or [])
+                if isinstance(p, dict)
+            ]
+            default = ((spec.get("defaultBackend") or {}).get("service") or {}).get("name")
             for svc in [*backends, default]:
                 target = by_kind_name.get((ns, "Service", svc)) if svc else None
                 if target: arch.flows.append(DataFlow(source=cid, target=target, label="routes"))
         if kind in {"Deployment", "StatefulSet", "DaemonSet", "Job"}:
-            pod = spec.get("template", {}).get("spec", {})
+            pod = (spec.get("template") or {}).get("spec") or {}
             refs = []
             for c in pod.get("containers") or []:
-                refs += [x.get("secretRef", {}).get("name") for x in c.get("envFrom") or []]
-                refs += [x.get("valueFrom", {}).get("secretKeyRef", {}).get("name") for x in c.get("env") or []]
+                if not isinstance(c, dict):
+                    continue
+                refs += [(x.get("secretRef") or {}).get("name") for x in (c.get("envFrom") or []) if isinstance(x, dict)]
+                refs += [((x.get("valueFrom") or {}).get("secretKeyRef") or {}).get("name") for x in (c.get("env") or []) if isinstance(x, dict)]
             for volume in pod.get("volumes") or []:
+                if not isinstance(volume, dict):
+                    continue
                 refs.append((volume.get("secret") or {}).get("secretName"))
                 claim = (volume.get("persistentVolumeClaim") or {}).get("claimName")
                 if claim:
@@ -166,14 +232,15 @@ def _walk_refs(value: Any) -> set[str]:
 def parse_terraform(text: str) -> Architecture:
     parsed, arch = hcl2.loads(text), Architecture()
     resources: dict[str, dict[str, Any]] = {}
-    for group in parsed.get("resource", []):
+    for group in parsed.get("resource") or []:
         for typ, named in group.items():
-            for name, body in named.items(): resources[f"{typ}.{name}"] = body
+            for name, body in named.items(): resources[f"{typ}.{name}"] = body or {}
     for name, body in resources.items():
         typ = name.split(".", 1)[0]
         serialized = str(body)
         exposed = bool(re.search(r"0\.0\.0\.0/0|::/0", serialized) or body.get("publicly_accessible") is True or body.get("map_public_ip_on_launch") is True)
-        arch.components.append(Component(id=_id(name), name=name, kind=typ, internet_exposed=exposed, privileged=body.get("privileged") is True, stores_data=_store(typ), metadata={"source": "HCL AST"}, confidence="medium"))
+        logging_enabled = False if body.get("logging_enabled") is False or body.get("enable_logging") is False else None
+        arch.components.append(Component(id=_id(name), name=name, kind=typ, internet_exposed=exposed, privileged=body.get("privileged") is True, stores_data=_store(typ), logging_enabled=logging_enabled, metadata={"source": "HCL AST"}, confidence="medium"))
     for source, body in resources.items():
         for ref in _walk_refs(body):
             if ref in resources and ref != source: arch.flows.append(DataFlow(source=_id(source), target=_id(ref), label="references"))
