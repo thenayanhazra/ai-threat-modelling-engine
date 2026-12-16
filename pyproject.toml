@@ -14,7 +14,7 @@ dependencies = [
 threat-model = "app.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3,<9", "httpx>=0.27,<1", "ruff>=0.8,<1"]
+dev = ["pytest>=8.3,<10", "httpx>=0.27,<1", "ruff>=0.8,<1"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
