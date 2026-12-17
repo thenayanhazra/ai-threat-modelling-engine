@@ -35,7 +35,7 @@ A scan of [a sample payments platform](examples/payments-platform.yaml) with two
 - Kubernetes multi-document YAML and Docker Compose
 - Deterministic findings tied to supplied evidence
 - Graph-based paths from public entry points to data stores or privileged workloads
-- JSON API and board-ready PDF output
+- JSON API, native SARIF 2.1.0, and board-ready PDF output
 - Optional OpenAI executive enrichment (`gpt-4.1-mini` by default) constrained to deterministic evidence and existing finding IDs
 - Parser coverage, unsupported-construct warnings, assumptions, and confidence per finding
 - Kubernetes Ingress/Service/workload, Secret, and persistent-volume relationship resolution
@@ -44,6 +44,15 @@ A scan of [a sample payments platform](examples/payments-platform.yaml) with two
 The engine does not claim that a MITRE technique occurred. Mappings describe plausible adversary behavior and must be validated against runtime evidence.
 
 ## Run
+
+Pull the published container image from GitHub Container Registry:
+
+```bash
+docker pull ghcr.io/thenayanhazra/ai-threat-modelling-engine:latest
+docker run -p 8000:8000 ghcr.io/thenayanhazra/ai-threat-modelling-engine:latest
+```
+
+Or build locally with Docker Compose:
 
 ```bash
 cp .env.example .env
@@ -72,8 +81,10 @@ For `.yaml`/`.yml`, pass `kind=kubernetes` or `kind=compose` because the extensi
 ```bash
 pip install git+https://github.com/thenayanhazra/ai-threat-modelling-engine
 threat-model analyze examples/payments-platform.yaml --kind kubernetes \
-  --title "Payments Platform" --json model.json --pdf model.pdf
+  --title "Payments Platform" --json model.json --pdf model.pdf --sarif findings.sarif
 ```
+
+The `--sarif` flag writes a SARIF 2.1.0 report with per-finding `locations` suitable for GitHub Code Scanning and CI security gates.
 
 The CLI runs deterministically with no API key by default. To enable optional OpenAI executive enrichment, set `OPENAI_API_KEY` and pass `--ai-enrichment` (defaults to `OPENAI_MODEL=gpt-4.1-mini`, overridable with `--model`):
 
@@ -100,7 +111,7 @@ python -m venv .venv
 pip install -e '.[dev]'
 pytest
 ruff check .
-uvicorn app.main:app --reload
+uvicorn threat_modelling_engine.main:app --reload
 ```
 
 ## Architecture
@@ -113,6 +124,7 @@ flowchart TD
   engine --> model[Evidence-backed threat model]
   model --> json[JSON API]
   model --> pdf[Executive PDF]
+  model --> sarif[SARIF 2.1.0]
 ```
 
 ## API and safety boundaries

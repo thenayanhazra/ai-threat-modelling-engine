@@ -1,7 +1,7 @@
 """Command-line interface: analyse a file without running the API server.
 
     threat-model analyze examples/payments-platform.yaml --kind kubernetes \
-        --title "Payments Platform" --json model.json --pdf model.pdf
+        --title "Payments Platform" --json model.json --pdf model.pdf --sarif findings.sarif
 """
 
 from __future__ import annotations
@@ -11,12 +11,12 @@ import asyncio
 import sys
 from pathlib import Path
 
-from app import __version__
-from app.engine import analyze
-from app.llm import DEFAULT_OPENAI_MODEL, enrich
-from app.models import SourceKind
-from app.parsers import parse_input
-from app.report import render_pdf
+from threat_modelling_engine import __version__
+from threat_modelling_engine.engine import analyze
+from threat_modelling_engine.llm import DEFAULT_OPENAI_MODEL, enrich
+from threat_modelling_engine.models import SourceKind
+from threat_modelling_engine.parsers import parse_input
+from threat_modelling_engine.report import render_pdf, write_sarif
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--title", default="Infrastructure Threat Model")
     a.add_argument("--json", type=Path, help="write the threat model as JSON")
     a.add_argument("--pdf", type=Path, help="write the executive PDF report")
+    a.add_argument("--sarif", type=Path, help="write findings in SARIF 2.1.0 format")
     a.add_argument(
         "--ai-enrichment",
         action="store_true",
@@ -53,7 +54,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.pdf:
         args.pdf.parent.mkdir(parents=True, exist_ok=True)
         args.pdf.write_bytes(render_pdf(model))
-    if not args.json and not args.pdf:
+    if args.sarif:
+        write_sarif(model, args.sarif, input_path=args.file)
+    if not args.json and not args.pdf and not args.sarif:
         sys.stdout.write(model.model_dump_json(indent=2) + "\n")
     else:
         counts: dict[str, int] = {}

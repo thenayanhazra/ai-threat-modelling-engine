@@ -5,11 +5,11 @@ import httpx
 from fastapi.testclient import TestClient
 from openai import AuthenticationError, NotFoundError
 
-from app import llm
-from app.engine import analyze
-from app.main import app
-from app.models import SourceKind
-from app.parsers import parse_input
+from threat_modelling_engine import llm
+from threat_modelling_engine.engine import analyze
+from threat_modelling_engine.main import app
+from threat_modelling_engine.models import SourceKind
+from threat_modelling_engine.parsers import parse_input
 
 client = TestClient(app)
 
@@ -52,7 +52,7 @@ def test_api_json_decode_error_returns_422_on_pdf(monkeypatch):
     def _boom(*args, **kwargs):
         raise json.JSONDecodeError("Expecting value", "{", 0)
 
-    monkeypatch.setattr("app.main.parse_input", _boom)
+    monkeypatch.setattr("threat_modelling_engine.main.parse_input", _boom)
     for endpoint in ("/v1/analyze", "/v1/report.pdf"):
         resp = client.post(
             endpoint,
