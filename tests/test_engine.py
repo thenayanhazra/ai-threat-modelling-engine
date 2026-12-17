@@ -1,6 +1,6 @@
-from app.engine import analyze
-from app.models import SourceKind
-from app.parsers import parse_input
+from threat_modelling_engine.engine import analyze
+from threat_modelling_engine.models import SourceKind
+from threat_modelling_engine.parsers import parse_input
 
 
 def test_mermaid_attack_path():
