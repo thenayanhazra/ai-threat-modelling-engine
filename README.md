@@ -32,10 +32,12 @@ A scan of [a sample payments platform](examples/payments-platform.yaml) with two
 
 - Mermaid flowcharts and draw.io XML diagrams
 - Terraform resource discovery and risky-setting detection
-- Kubernetes multi-document YAML and Docker Compose
+- Kubernetes multi-document YAML (including `initContainers`, pod-level `securityContext`, `hostPID`/`hostIPC`, `hostPath` volumes, and dangerous Linux capabilities) and Docker Compose
+- Dedicated AI & agentic component detection (LLM/agent/orchestrator, vector DB/RAG, MCP server/tool gateway, prompt guardrails) with deterministic **MITRE ATLAS** (`AML.T0051`, `AML.T0054`, `AML.T0048`, `AML.T0024`) and **OWASP LLM/Agentic** rules
 - Deterministic findings tied to supplied evidence
-- Graph-based paths from public entry points to data stores or privileged workloads
-- JSON API, native SARIF 2.1.0, and board-ready PDF output
+- Graph-based paths from public entry points to data stores, privileged workloads, or high-impact AI assets
+- JSON API, native SARIF 2.1.0, self-contained HTML executive report (`--html`), and board-ready PDF output
+- PR-gate `diff` mode comparing baseline vs head threat models with severity deltas and `--fail-on` thresholds
 - Optional OpenAI executive enrichment (`gpt-4.1-mini` by default) constrained to deterministic evidence and existing finding IDs
 - Parser coverage, unsupported-construct warnings, assumptions, and confidence per finding
 - Kubernetes Ingress/Service/workload, Secret, and persistent-volume relationship resolution
@@ -81,10 +83,18 @@ For `.yaml`/`.yml`, pass `kind=kubernetes` or `kind=compose` because the extensi
 ```bash
 pip install git+https://github.com/thenayanhazra/ai-threat-modelling-engine
 threat-model analyze examples/payments-platform.yaml --kind kubernetes \
-  --title "Payments Platform" --json model.json --pdf model.pdf --sarif findings.sarif
+  --title "Payments Platform" --json model.json --pdf model.pdf --html model.html --sarif findings.sarif
 ```
 
-The `--sarif` flag writes a SARIF 2.1.0 report with per-finding `locations` suitable for GitHub Code Scanning and CI security gates.
+The `--html` flag writes a self-contained, HTML-escaped executive report suitable for sharing or publishing to CI artifacts, and `--sarif` writes a SARIF 2.1.0 report with per-finding `locations` for GitHub Code Scanning.
+
+Compare two threat models in pull-request CI gates with `threat-model diff`:
+
+```bash
+threat-model diff base-model.json head-model.json --format md --out diff.md --fail-on high
+```
+
+`diff` calculates newly added findings, resolved findings, unchanged counts, newly introduced attack paths, and per-severity deltas, exiting non-zero when any newly added finding meets or exceeds `--fail-on` (`low|medium|high|critical`).
 
 The CLI runs deterministically with no API key by default. To enable optional OpenAI executive enrichment, set `OPENAI_API_KEY` and pass `--ai-enrichment` (defaults to `OPENAI_MODEL=gpt-4.1-mini`, overridable with `--model`):
 
