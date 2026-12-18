@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-18
+
+### Added
+- Dedicated **AI & Agentic Security Threat Rules** mapped to **MITRE ATLAS** (`AML.T0051`, `AML.T0054`, `AML.T0048`, `AML.T0024`) and **OWASP LLM/Agentic** for LLM/agent, vector DB/RAG, MCP server, and guardrail nodes.
+- Expanded Kubernetes security parser covering `initContainers`, pod-level `securityContext`, `hostPID`/`hostIPC`, `hostPath` volumes, and dangerous `capabilities.add`.
+- PR-gate **`threat-model diff`** command (`threat_modelling_engine/diff.py`) comparing baseline and head JSON models with `--format md|json` and `--fail-on <severity>`.
+- Programmatic HTML executive report generator (`render_html` / `write_html` / `--html <path>`).
+
 ## [0.2.0] - 2026-12-17
 
 ### Changed

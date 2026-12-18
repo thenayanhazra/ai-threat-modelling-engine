@@ -82,7 +82,7 @@ def test_sarif_output_structure_and_locations(tmp_path: Path) -> None:
     run = sarif["runs"][0]
     driver = run["tool"]["driver"]
     assert driver["name"] == "ai-threat-modelling-engine"
-    assert driver["version"] == __version__ == "0.2.0"
+    assert driver["version"] == __version__ == "0.3.0"
 
     rule_ids = {r["id"] for r in driver["rules"]}
     results = run["results"]
