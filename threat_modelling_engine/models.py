@@ -21,6 +21,7 @@ class Component(BaseModel):
     privileged: bool = False
     stores_data: bool = False
     logging_enabled: bool | None = None
+    ai_role: str | None = None
     confidence: str = "medium"
     metadata: dict[str, object] = Field(default_factory=dict)
 
@@ -50,6 +51,8 @@ class Finding(BaseModel):
     likelihood: str
     evidence: list[str]
     mitre_attack: list[str]
+    mitre_atlas: list[str] = Field(default_factory=list)
+    owasp_llm: list[str] = Field(default_factory=list)
     recommendations: list[str]
     confidence: str
     status: str = "candidate"
